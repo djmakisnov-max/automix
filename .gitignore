@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+uploads/
+output/
+*.log
+.env
+*.db
+.DS_Store
+.idea/
+.gigacode/
+.gigaide/
+automix.iml

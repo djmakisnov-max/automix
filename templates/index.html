@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Automix — MP3 Mixing &amp; Playback</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+    <div class="app">
+        <header>
+            <h1>🎵 Automix</h1>
+            <p class="subtitle">Automatic MP3 Mixing &amp; Playback</p>
+        </header>
+
+        <main>
+            <!-- Track Upload Section -->
+            <section class="panel" id="upload-section">
+                <h2>1. Загрузка треков</h2>
+                <div class="upload-area" id="upload-area">
+                    <input type="file" id="file-input" accept=".mp3,.wav,.flac,.ogg" multiple>
+                    <label for="file-input" class="upload-btn">📁 Выбрать файлы</label>
+                    <span id="upload-status">Перетащите файлы или нажмите кнопку</span>
+                </div>
+                <div id="upload-messages"></div>
+            </section>
+
+            <!-- Track Queue -->
+            <section class="panel" id="queue-section">
+                <h2>2. Очередь треков (<span id="queue-count">0</span>)</h2>
+                <div id="track-list"></div>
+                <div class="queue-actions">
+                    <button id="btn-normalize" class="action-btn">🔊 Нормализовать</button>
+                    <button id="btn-beat-match" class="action-btn">🥁 Beat Match</button>
+                    <button id="btn-mix-all" class="action-btn" disabled>🎛️ Свести всё</button>
+                    <button id="btn-clear-queue" class="action-btn danger">🗑️ Очистить</button>
+                </div>
+            </section>
+
+            <!-- Mixer Controls -->
+            <section class="panel" id="mixer-section">
+                <h2>3. Микшер</h2>
+                <div class="mixer-controls">
+                    <div class="control-group">
+                        <label>Кроссфейд</label>
+                        <input type="range" id="crossfade-slider" min="1" max="20" value="8" step="0.5">
+                        <span id="crossfade-value">8 сек</span>
+                    </div>
+                    <div class="control-group">
+                        <label>Общая громкость</label>
+                        <input type="range" id="master-volume" min="0" max="100" value="80">
+                        <span id="volume-value">80%</span>
+                    </div>
+                    <div class="control-group">
+                        <label>Темп (±5%)</label>
+                        <input type="range" id="tempo-slider" min="-5" max="5" value="0" step="0.1">
+                        <span id="tempo-value">0%</span>
+                    </div>
+                </div>
+
+                <!-- Overlay one track onto another -->
+                <div class="overlay-controls">
+                    <h3>Наложение одного трека на другой</h3>
+                    <div class="overlay-row">
+                        <div class="control-group">
+                            <label>Основной трек</label>
+                            <select id="overlay-base"></select>
+                        </div>
+                        <div class="control-group">
+                            <label>Накладываемый трек</label>
+                            <select id="overlay-track"></select>
+                        </div>
+                        <div class="control-group">
+                            <label>Позиция (сек)</label>
+                            <input type="number" id="overlay-position" min="0" value="0" step="0.5">
+                        </div>
+                        <div class="control-group">
+                            <label>Громкость наложения (дБ)</label>
+                            <input type="number" id="overlay-gain" min="-40" max="20" value="0" step="1">
+                        </div>
+                        <div class="control-group auto-group">
+                            <label>
+                                <input type="checkbox" id="overlay-auto" checked>
+                                Авто-подгонка (BPM, биты, громкость)
+                            </label>
+                        </div>
+                        <button id="btn-overlay" class="action-btn" disabled>➕ Наложить</button>
+                    </div>
+                    <p class="overlay-hint" id="overlay-hint">
+                        Авто: темп входящего трека подгоняется под BPM основного, старт и
+                        позиция выравниваются по битам, громкость выравнивается автоматически.
+                    </p>
+                </div>
+            </section>
+
+            <!-- Playback Controls -->
+            <section class="panel" id="playback-section">
+                <h2>4. Воспроизведение</h2>
+                <div class="playback-controls">
+                    <button id="btn-play" class="control-btn" disabled>▶️ Play</button>
+                    <button id="btn-pause" class="control-btn" disabled>⏸️ Pause</button>
+                    <button id="btn-stop" class="control-btn" disabled>⏹️ Stop</button>
+                    <button id="btn-prev" class="control-btn" disabled>⏮️</button>
+                    <button id="btn-next" class="control-btn" disabled>⏭️</button>
+                </div>
+                <div class="progress-bar-container">
+                    <div class="progress-bar" id="progress-bar">
+                        <div class="progress-fill" id="progress-fill"></div>
+                    </div>
+                    <div class="time-display">
+                        <span id="current-time">0:00</span> / <span id="total-duration">0:00</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Visualizer -->
+            <section class="panel" id="visualizer-section">
+                <h2>5. Визуализация</h2>
+                <canvas id="visualizer-canvas" width="800" height="200"></canvas>
+                <div class="visualizer-tabs">
+                    <button class="viz-tab active" data-mode="waveform">Waveform</button>
+                    <button class="viz-tab" data-mode="spectrum">Spectrum</button>
+                </div>
+            </section>
+
+            <!-- Output Info -->
+            <section class="panel" id="output-section">
+                <h2>6. Результат</h2>
+                <div id="output-info">
+                    <p class="placeholder-text">Сведенный трек появится здесь</p>
+                </div>
+            </section>
+
+            <!-- Live Mix (DJ console) -->
+            <section class="panel" id="live-section">
+                <h2>7. Реальное сведение (Live Mix)</h2>
+                <div class="dual-wave">
+                    <div class="wave-wrap wave-a-wrap" id="live-wave-a">
+                        <span class="wave-tag tag-a">A</span>
+                        <canvas id="live-wave-canvas-a" width="1000" height="64"></canvas>
+                    </div>
+                    <div class="wave-wrap wave-b-wrap" id="live-wave-b">
+                        <span class="wave-tag tag-b">B</span>
+                        <canvas id="live-wave-canvas-b" width="1000" height="64"></canvas>
+                    </div>
+                </div>
+                <div class="console">
+                    <!-- Deck A -->
+                    <div class="deck" id="deck-a">
+                        <div class="deck-head">
+                            <span class="deck-badge badge-a">A</span>
+                            <span class="deck-title" id="live-a-title">—</span>
+                        </div>
+                        <canvas class="deck-wave" id="live-a-wave" width="320" height="40"></canvas>
+                        <div class="jog" id="live-a-jog">
+                            <div class="jog-inner"><span class="jog-time" id="live-a-time">0:00</span></div>
+                        </div>
+                        <div class="deck-transport">
+                            <button class="dj-btn" id="live-a-cue">CUE</button>
+                            <button class="dj-btn play" id="live-a-toggle">▶</button>
+                            <button class="dj-btn sync" id="live-a-sync">СИНХ</button>
+                        </div>
+                        <div class="deck-info">
+                            <span id="live-a-bpm">— BPM</span>
+                            <span id="live-a-key">—</span>
+                            <span id="live-a-rem">-0:00</span>
+                        </div>
+                        <div class="deck-jump">
+                            <button class="dj-btn small" id="live-a-jump-back">⏪ 4</button>
+                            <button class="dj-btn small" id="live-a-jump-fwd">4 ⏩</button>
+                        </div>
+                        <div class="deck-pitch">
+                            <label>ВИНИЛ СКОЛЬЗ <span id="live-a-pitch-val">+0.0%</span></label>
+                            <input type="range" id="live-a-pitch" min="-8" max="8" value="0" step="0.1">
+                        </div>
+                        <div class="deck-fx">
+                            <select id="live-a-fx" class="fx-select">
+                                <option value="none">Эффект: НЕТ</option>
+                                <option value="wah">WAH-WAH</option>
+                                <option value="flanger">FLANGER</option>
+                            </select>
+                            <input type="range" id="live-a-fx-depth" min="0" max="100" value="50" title="Глубина эффекта">
+                        </div>
+                        <div class="deck-loop">
+                            <div class="loop-sizes">
+                                <button class="dj-btn small loop-btn" data-deck="a" data-beats="1">1</button>
+                                <button class="dj-btn small loop-btn" data-deck="a" data-beats="2">2</button>
+                                <button class="dj-btn small loop-btn" data-deck="a" data-beats="4">4</button>
+                                <button class="dj-btn small loop-btn" data-deck="a" data-beats="8">8</button>
+                            </div>
+                            <div class="loop-btns">
+                                <button class="dj-btn small" id="live-a-loop-in">ВХОД</button>
+                                <button class="dj-btn small" id="live-a-loop-out">ВЫХОД</button>
+                                <button class="dj-btn small" id="live-a-loop-off">LOOP ✕</button>
+                            </div>
+                        </div>
+                        <div class="deck-grid">
+                            <div class="grid-row">
+                                <button class="dj-btn small" id="live-a-grid-back">GRID ◀</button>
+                                <button class="dj-btn small" id="live-a-grid-set">БИТ</button>
+                                <button class="dj-btn small" id="live-a-grid-fwd">GRID ▶</button>
+                            </div>
+                            <div class="grid-row">
+                                <input type="number" id="live-a-grid-bpm" class="grid-bpm" step="0.1" placeholder="BPM">
+                                <button class="dj-btn small" id="live-a-grid-apply">BPM</button>
+                                <button class="dj-btn small" id="live-a-grid-reset">AUTO</button>
+                            </div>
+                        </div>
+                        <select id="live-a-select" class="deck-select"></select>
+                        <div class="deck-meta" id="live-a-meta">—</div>
+                    </div>
+
+                    <!-- Mixer center -->
+                    <div class="mixer-center">
+                        <div class="strips">
+                            <div class="strip">
+                                <label>ВЧ</label>
+                                <input type="range" class="eq" id="live-a-high" min="-24" max="12" value="0">
+                                <label>СЧ</label>
+                                <input type="range" class="eq" id="live-a-mid" min="-24" max="12" value="0">
+                                <label>НЧ</label>
+                                <input type="range" class="eq" id="live-a-low" min="-24" max="12" value="0">
+                                <label>GAIN</label>
+                                <input type="range" id="live-a-gain" min="0" max="150" value="80">
+                                <label>ФИЛЬТР</label>
+                                <input type="range" id="live-a-filter" min="-100" max="100" value="0">
+                                <div class="vu"><div class="vu-fill" id="live-a-vu"></div></div>
+                            </div>
+                            <div class="strip">
+                                <label>ВЧ</label>
+                                <input type="range" class="eq" id="live-b-high" min="-24" max="12" value="0">
+                                <label>СЧ</label>
+                                <input type="range" class="eq" id="live-b-mid" min="-24" max="12" value="0">
+                                <label>НЧ</label>
+                                <input type="range" class="eq" id="live-b-low" min="-24" max="12" value="0">
+                                <label>GAIN</label>
+                                <input type="range" id="live-b-gain" min="0" max="150" value="80">
+                                <label>ФИЛЬТР</label>
+                                <input type="range" id="live-b-filter" min="-100" max="100" value="0">
+                                <div class="vu"><div class="vu-fill" id="live-b-vu"></div></div>
+                            </div>
+                        </div>
+                        <div class="quant-box">
+                            <label>КВАНТИЗАЦИЯ</label>
+                            <div class="quant-row">
+                                <label class="quant-toggle"><input type="checkbox" id="live-quant" checked> ВКЛ</label>
+                                <select id="live-quant-res" class="fx-select">
+                                    <option value="1">1 бит</option>
+                                    <option value="2">1/2 бита</option>
+                                    <option value="4" selected>1/4 бита</option>
+                                    <option value="8">1/8 бита</option>
+                                </select>
+                                <label class="quant-toggle"><input type="checkbox" id="live-phrase-sync"> ФРАЗА</label>
+                            </div>
+                        </div>
+                        <div class="crossfader-box">
+                            <label>КРОССФЕЙДЕР</label>
+                            <div class="crossfader-labels"><span>A</span><span>B</span></div>
+                            <input type="range" id="live-crossfader" min="0" max="100" value="50">
+                            <label class="quant-toggle" style="margin-top:6px;justify-content:center;"><input type="checkbox" id="live-bass-swap" checked> BASS SWAP</label>
+                        </div>
+                        <div class="master-box">
+                            <label>МАСТЕР</label>
+                            <div class="vu vu-master"><div class="vu-fill" id="live-master-vu"></div></div>
+                        </div>
+                        <button id="live-stop" class="dj-btn stop">⏹ СТОП ОБА</button>
+                    </div>
+
+                    <!-- Deck B -->
+                    <div class="deck" id="deck-b">
+                        <div class="deck-head">
+                            <span class="deck-badge badge-b">B</span>
+                            <span class="deck-title" id="live-b-title">—</span>
+                        </div>
+                        <canvas class="deck-wave" id="live-b-wave" width="320" height="40"></canvas>
+                        <div class="jog" id="live-b-jog">
+                            <div class="jog-inner"><span class="jog-time" id="live-b-time">0:00</span></div>
+                        </div>
+                        <div class="deck-transport">
+                            <button class="dj-btn" id="live-b-cue">CUE</button>
+                            <button class="dj-btn play" id="live-b-toggle">▶</button>
+                            <button class="dj-btn sync" id="live-b-sync">СИНХ</button>
+                        </div>
+                        <div class="deck-info">
+                            <span id="live-b-bpm">— BPM</span>
+                            <span id="live-b-key">—</span>
+                            <span id="live-b-rem">-0:00</span>
+                        </div>
+                        <div class="deck-jump">
+                            <button class="dj-btn small" id="live-b-jump-back">⏪ 4</button>
+                            <button class="dj-btn small" id="live-b-jump-fwd">4 ⏩</button>
+                        </div>
+                        <div class="deck-pitch">
+                            <label>ВИНИЛ СКОЛЬЗ <span id="live-b-pitch-val">+0.0%</span></label>
+                            <input type="range" id="live-b-pitch" min="-8" max="8" value="0" step="0.1">
+                        </div>
+                        <div class="deck-fx">
+                            <select id="live-b-fx" class="fx-select">
+                                <option value="none">Эффект: НЕТ</option>
+                                <option value="wah">WAH-WAH</option>
+                                <option value="flanger">FLANGER</option>
+                            </select>
+                            <input type="range" id="live-b-fx-depth" min="0" max="100" value="50" title="Глубина эффекта">
+                        </div>
+                        <div class="deck-loop">
+                            <div class="loop-sizes">
+                                <button class="dj-btn small loop-btn" data-deck="b" data-beats="1">1</button>
+                                <button class="dj-btn small loop-btn" data-deck="b" data-beats="2">2</button>
+                                <button class="dj-btn small loop-btn" data-deck="b" data-beats="4">4</button>
+                                <button class="dj-btn small loop-btn" data-deck="b" data-beats="8">8</button>
+                            </div>
+                            <div class="loop-btns">
+                                <button class="dj-btn small" id="live-b-loop-in">ВХОД</button>
+                                <button class="dj-btn small" id="live-b-loop-out">ВЫХОД</button>
+                                <button class="dj-btn small" id="live-b-loop-off">LOOP ✕</button>
+                            </div>
+                        </div>
+                        <div class="deck-grid">
+                            <div class="grid-row">
+                                <button class="dj-btn small" id="live-b-grid-back">GRID ◀</button>
+                                <button class="dj-btn small" id="live-b-grid-set">БИТ</button>
+                                <button class="dj-btn small" id="live-b-grid-fwd">GRID ▶</button>
+                            </div>
+                            <div class="grid-row">
+                                <input type="number" id="live-b-grid-bpm" class="grid-bpm" step="0.1" placeholder="BPM">
+                                <button class="dj-btn small" id="live-b-grid-apply">BPM</button>
+                                <button class="dj-btn small" id="live-b-grid-reset">AUTO</button>
+                            </div>
+                        </div>
+                        <select id="live-b-select" class="deck-select"></select>
+                        <div class="deck-meta" id="live-b-meta">—</div>
+                    </div>
+                </div>
+                <p class="overlay-hint" id="live-hint">Загрузите треки в деки, нажмите Play, затем СИНХ — дека подстроится по темпу и фазе битов под соседнюю. Тяните джог для перемотки.</p>
+            </section>
+        </main>
+
+        <footer>
+            <p>Automix v1.0 — Python + Flask + Web Audio API</p>
+        </footer>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/static/js/track-manager.js"></script>
+    <script src="/static/js/mixer-controls.js"></script>
+    <script src="/static/js/audio-player.js"></script>
+    <script src="/static/js/visualizer.js"></script>
+    <script src="/static/js/live-mixer.js"></script>
+    <script src="/static/js/main.js"></script>
+</body>
+</html>
