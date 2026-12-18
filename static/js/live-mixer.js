@@ -328,6 +328,23 @@
             }
 
             this.jogs.forEach((jog, i) => this._bindJog(i, jog));
+
+            // Double-click any slider to snap it back to its default value
+            const sliders = [];
+            this.eqSliders.forEach(set => {
+                ['low', 'mid', 'high'].forEach(band => { if (set[band]) sliders.push(set[band]); });
+            });
+            this.gainSliders.concat(this.filterSliders, this.pitchSliders,
+                this.fxDepths, [this.crossfader]).forEach(sl => { if (sl) sliders.push(sl); });
+
+            sliders.forEach(slider => {
+                slider.title = (slider.title ? slider.title + ' · ' : '') + 'Двойной клик — сброс';
+                slider.addEventListener('dblclick', () => {
+                    slider.value = slider.defaultValue;
+                    slider.dispatchEvent(new Event('input', { bubbles: true }));
+                    slider.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+            });
         }
 
         _bindJog(i, el) {
